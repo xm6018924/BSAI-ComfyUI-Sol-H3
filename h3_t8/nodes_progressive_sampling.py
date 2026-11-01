@@ -2,6 +2,16 @@
 
 import folder_paths
 from comfy_api.latest import io
+try:  # 共享助手: 只列 H3 3D latent upscaler 真正能加载的权重
+    from ..h3_upscaler_options import h3_upscaler_options
+except Exception:
+    try:
+        from ...h3_upscaler_options import h3_upscaler_options
+    except Exception:
+        def h3_upscaler_options():
+            import folder_paths
+            return list(folder_paths.get_filename_list("latent_upscale_models"))
+
 
 
 class MiniMaxH3ProgressiveSamplerEXPT8(io.ComfyNode):
@@ -24,7 +34,7 @@ class MiniMaxH3ProgressiveSamplerEXPT8(io.ComfyNode):
                 io.Latent.Input("av_latent"),
                 io.Sampler.Input("sampler", tooltip="Connect the native Setup euler; do not use dual_clock_euler."),
                 io.Sigmas.Input("sigmas", tooltip="Full first-pass schedule: from 1 to 0, at least 2 steps."),
-                io.Combo.Input("upscaler_model", options=folder_paths.get_filename_list("latent_upscale_models"),
+                io.Combo.Input("upscaler_model", options=h3_upscaler_options(),
                                tooltip="The H3 learned latent upscale model from models/latent_upscale_models. Must be explicitly selected."),
                 io.Int.Input("seed", default=20260909, min=0, max=2**64-1, control_after_generate=True),
                 io.Float.Input("cfg", default=1., min=0., max=100., step=.1),

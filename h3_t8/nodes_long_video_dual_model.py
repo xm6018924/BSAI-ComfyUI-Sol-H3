@@ -14,6 +14,16 @@ from .long_video_delivery import _sha256_file
 from .long_video_in_node_loop_effects_advanced import run_long_video_in_node_loop_effects
 from .nodes_long_video_in_node_loop_effects_advanced import MiniMaxH3LongVideoInNodeLoopEffectsT8Advanced, _preview_video
 from .patch_stack_policy import UnverifiedModelStack, nonportable_component_identity
+try:  # 共享助手: 只列 H3 3D latent upscaler 真正能加载的权重
+    from ..h3_upscaler_options import h3_upscaler_options
+except Exception:
+    try:
+        from ...h3_upscaler_options import h3_upscaler_options
+    except Exception:
+        def h3_upscaler_options():
+            import folder_paths
+            return list(folder_paths.get_filename_list("latent_upscale_models"))
+
 
 
 def _component_identity(component):
@@ -74,7 +84,7 @@ class MiniMaxH3DualModelLongVideoEXPT8(io.ComfyNode):
             inputs=[io.Model.Input("model_pass1"), io.Model.Input("model_pass2"),
                     io.Int.Input("low_width", default=512, min=32, max=16384, step=32),
                     io.Int.Input("low_height", default=288, min=32, max=16384, step=32),
-                    io.Combo.Input("upscaler_model", options=folder_paths.get_filename_list("latent_upscale_models")),
+                    io.Combo.Input("upscaler_model", options=h3_upscaler_options()),
                     io.Combo.Input("coarse_steps", options=[4, 20], default=4),
                     io.Combo.Input("refine_steps", options=[3, 4, 5], default=4),
                     io.Float.Input("first_shift_video", default=12., min=.01, max=100.),

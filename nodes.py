@@ -122,12 +122,55 @@ def _get_upscaler_models():
     opts = ["(bilinear, no model)"]
     if _UPSCALER_MOD is not None:
         try:
-            names = _UPSCALER_MOD.scan_models()
+            # 只列真正能加载的权重: models/latent_upscale_models/ 里同时放着
+            # pure-3D卷积、clean因子化注意力、LTX-2.5 upsampler 三种互不兼容
+            # 的架构, 选错会在 load_state_dict 里炸掉并静默退化成 bilinear。
+            try:
+                names = _UPSCALER_MOD.scan_models(supported_only=True)
+            except TypeError:
+                names = _UPSCALER_MOD.scan_models()
             names = [n for n in names if not n.startswith("(")]
             opts.extend(sorted(names))
         except Exception:
             pass
     return opts
+
+
+def _resolve_upscaler_model(name):
+    """校验 3D upscaler 权重与加载器架构是否匹配, 不匹配时自动换成可用权重。
+
+    选错的权重会在 load_state_dict 里抛错, 被吞掉后静默退化成 bilinear 插值
+    (画质明显变软却看不出原因)。这里提前发现并纠正。
+    """
+    if not name or str(name).startswith("("):
+        return name, ""
+    if _UPSCALER_MOD is None:
+        return name, ""
+    try:
+        if bool(_UPSCALER_MOD.is_supported_model(name)):
+            return name, ""
+    except Exception:
+        return name, ""
+    opts = [n for n in _get_upscaler_models() if not str(n).startswith("(")]
+    fallback = ""
+    for pref in ("minimax_h3_latent_upscaler_3d", "latent_upscaler_3d", "upscaler_3d"):
+        for n in opts:
+            if pref in str(n).lower():
+                fallback = n
+                break
+        if fallback:
+            break
+    if not fallback and opts:
+        fallback = opts[0]
+    if not fallback:
+        return "(bilinear, no model)", (
+            f"3D upscaler 权重 '{name}' 与加载器架构不匹配, 且没有可用权重, 已退回 bilinear")
+    try:
+        desc = _UPSCALER_MOD.describe_model(name)
+    except Exception:
+        desc = "未知架构"
+    return fallback, (
+        f"3D upscaler 权重 '{name}' 与加载器架构不匹配({desc}), 已自动改用 '{fallback}'")
 
 
 def _get_loras():
@@ -674,6 +717,12 @@ def _upscale_video_latent(video, scale, align_to_px, method, upscaler_model=""):
     # 3D upscaler 模型语义放大(比插值细节更丰富)
     use_model = (upscaler_model and _UPSCALER_MOD is not None
                  and not upscaler_model.startswith("("))
+    if use_model:
+        # 权重与加载器架构不匹配时提前纠正, 不再静默退化成 bilinear 插值
+        upscaler_model, _up_note = _resolve_upscaler_model(upscaler_model)
+        if _up_note:
+            print(f"[BSAI-Sol-H3] {_up_note}")
+        use_model = bool(upscaler_model) and not str(upscaler_model).startswith("(")
     if use_model:
         try:
             dev = torch.device("cuda" if torch.cuda.is_available() else "cpu")

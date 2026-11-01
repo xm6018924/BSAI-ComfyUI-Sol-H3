@@ -16,6 +16,16 @@ from .learned_latent_upscale_advanced import (
     learned_upscale_h3_av_latent,
     reconcile_two_pass_h3_latent,
 )
+try:  # 共享助手: 只列 H3 3D latent upscaler 真正能加载的权重
+    from ..h3_upscaler_options import h3_upscaler_options
+except Exception:
+    try:
+        from ...h3_upscaler_options import h3_upscaler_options
+    except Exception:
+        def h3_upscaler_options():
+            import folder_paths
+            return list(folder_paths.get_filename_list("latent_upscale_models"))
+
 
 
 CATEGORY = "T8/MiniMax H3/Latent/Experimental"
@@ -43,7 +53,7 @@ class MiniMaxH3LearnedLatentUpscaleT8Advanced(io.ComfyNode):
                 io.Latent.Input("av_latent"),
                 io.Combo.Input(
                     "model_name",
-                    options=folder_paths.get_filename_list("latent_upscale_models"),
+                    options=h3_upscaler_options(),
                 ),
                 io.Combo.Input("size_mode", options=list(SIZE_MODES), default="scale_by"),
                 io.Float.Input("scale_by", default=2.0, min=1.0, max=4.0, step=0.01),

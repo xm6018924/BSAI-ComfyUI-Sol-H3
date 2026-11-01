@@ -8,6 +8,16 @@ import json
 import folder_paths
 from comfy_api.latest import io
 from .core import MIN_TRAINED_FRAMES
+try:  # 共享助手: 只列 H3 3D latent upscaler 真正能加载的权重
+    from ..h3_upscaler_options import h3_upscaler_options
+except Exception:
+    try:
+        from ...h3_upscaler_options import h3_upscaler_options
+    except Exception:
+        def h3_upscaler_options():
+            import folder_paths
+            return list(folder_paths.get_filename_list("latent_upscale_models"))
+
 
 
 class MiniMaxH3ProgressiveSetupEXPT8(io.ComfyNode):
@@ -73,7 +83,7 @@ class MiniMaxH3ProgressiveLongVideoEXPT8(io.ComfyNode):
                 io.Combo.Input('context_frames', options=[22, 39], default=22),
                 io.String.Input('global_prompt', default='', multiline=True),
                 io.String.Input('segment_prompts_json', default='', multiline=True, advanced=True),
-                io.Combo.Input('upscaler_model', options=folder_paths.get_filename_list('latent_upscale_models')),
+                io.Combo.Input('upscaler_model', options=h3_upscaler_options()),
                 io.Int.Input('base_seed', default=2609032101, min=0, max=2**64 - 1, control_after_generate=True),
                 io.Combo.Input('seed_policy', options=['increment', 'fixed'], default='increment'),
                 io.Int.Input('low_evaluations', default=4, min=1, max=999,

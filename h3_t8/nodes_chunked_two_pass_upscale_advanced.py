@@ -8,6 +8,16 @@ from .chunked_two_pass_upscale_advanced import (
     execute_chunked_two_pass_upscale,
 )
 from .learned_latent_upscale_advanced import ASPECT_POLICIES, PRECISIONS, RELEASE_POLICIES, SIZE_MODES
+try:  # 共享助手: 只列 H3 3D latent upscaler 真正能加载的权重
+    from ..h3_upscaler_options import h3_upscaler_options
+except Exception:
+    try:
+        from ...h3_upscaler_options import h3_upscaler_options
+    except Exception:
+        def h3_upscaler_options():
+            import folder_paths
+            return list(folder_paths.get_filename_list("latent_upscale_models"))
+
 
 
 CATEGORY = "T8/MiniMax H3/Upscale/Advanced"
@@ -15,7 +25,7 @@ PLAN_TYPE = io.Custom("T8_H3_CHUNKED_TWO_PASS_PLAN")
 
 
 def _upscaler_options() -> list[str]:
-    names = list(folder_paths.get_filename_list("latent_upscale_models"))
+    names = list(h3_upscaler_options())
     return names or ["minimax_h3_latent_upscaler_3d_fp16.safetensors"]
 
 
