@@ -39,14 +39,37 @@ offload/reload 权重：
         pass
 
 本模块自包含、无副作用（不主动挂载），任意环境下 import 都不会抛异常。
+
+关闭开关
+--------
+全量加载会让 AudioVAE/VideoVAE 常驻显存，并在 Windows 上额外占用系统提交内存。
+提交余量不足会触发 ``OSError 1455``（页面文件太小，无法完成操作）。此时可设::
+
+    set BSAI_H3_VAE_FULL=0
+
+关闭补丁以换取可用内存，代价是回到 DynamicVRAM 权重量流（解码变慢、数值抖动）。
 """
 
+import os
 import sys
 
 import torch
 
 _APPLIED = set()       # owner 集合
 _GLOBAL_PATCHED = False  # 全局只包装一次（多插件共享，避免层叠包装）
+
+#: 设为 0/false/no/off 可关闭本补丁。全量加载会让 AudioVAE/VideoVAE 常驻显存并在
+#: Windows 上额外占用系统提交内存（commit charge）；提交余量不足触发 OSError 1455
+#: 「页面文件太小」时，可临时关闭以换取可用内存，代价是回到 DynamicVRAM 权重量流
+#: （解码变慢、数值可能抖动）。
+DISABLE_ENV = "BSAI_H3_VAE_FULL"
+
+
+def is_enabled():
+    """补丁是否启用（默认启用）。BSAI_H3_VAE_FULL=0 时关闭。"""
+    return os.environ.get(DISABLE_ENV, "1").strip().strip('"\'').lower() not in (
+        "0", "false", "no", "off", "none", "disable", "disabled"
+    )
 
 
 def _h3_audio_cls():
@@ -170,6 +193,8 @@ def ensure_h3_vae_full(vae):
     注意：不能因 disable_offload 已为 True 就提前返回——patcher 可能仍是
     动态的（构造置位发生在 patcher 创建之后），必须以 patcher 实际类型为准。
     """
+    if not is_enabled():
+        return
     audio = is_h3_audio_vae(vae)
     video = is_h3_video_vae(vae)
     if not (audio or video):
@@ -195,6 +220,10 @@ def apply_global_patch(owner="BSAI"):
     返回 True 表示补丁已生效（本插件触发或之前已由其他插件触发）。
     """
     global _GLOBAL_PATCHED
+    if not is_enabled():
+        print(f"[BSAI-H3VAE] 补丁已由 {DISABLE_ENV}=0 关闭: H3 VAE 走 DynamicVRAM "
+              f"权重量流（省提交内存, 但解码更慢/可能抖动）", flush=True)
+        return False
     try:
         import comfy.sd as _sd
     except Exception:
@@ -212,6 +241,8 @@ def apply_global_patch(owner="BSAI"):
     def _wrapped_init(self, *args, **kwargs):
         _orig_init(self, *args, **kwargs)
         try:
+            if not is_enabled():
+                return
             if is_h3_audio_vae(self):
                 if not getattr(self, "disable_offload", False):
                     self.disable_offload = True
