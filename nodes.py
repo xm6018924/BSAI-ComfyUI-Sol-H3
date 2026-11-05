@@ -293,9 +293,16 @@ def _fastvideo_lora_to_comfy_patches(sd, rank=64):
             continue
         if k.startswith('diffusion_model.'):
             has_comfy_prefix = True
-            cleaned_sd[k[len('diffusion_model.'):]] = v
-        else:
-            cleaned_sd[k] = v
+            k = k[len('diffusion_model.'):]
+        # v2.9.2: 兼容 diffusers 裸键 lora_A/lora_B(无 .weight 后缀)。slmonker 的
+        # TaoMate-HD-preview 系列就是这么存的, 旧代码只认 .lora_A.weight → 配对 0,
+        # 报 "0个key匹配模型" 且 LoRA 静默不生效。键名已是 ComfyUI 结构(blocks.*)的,
+        # 一并按 ComfyUI 格式走 1:1 映射, 不再进 FastVideo 转换分支。
+        if k.endswith('.lora_A') or k.endswith('.lora_B'):
+            k = k + '.weight'
+            if k.startswith('blocks.'):
+                has_comfy_prefix = True
+        cleaned_sd[k] = v
 
     lora_patches = {}
     delta_patches = {}
