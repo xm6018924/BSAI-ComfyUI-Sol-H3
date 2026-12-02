@@ -821,6 +821,19 @@ class BSAI_SolH3_LatentUpscaleAlign:
         # 2) CONST 重加噪 (放大后视频重噪到 sigmas[0], 音频默认锁定)
         if add_noise and model is not None and noise is not None and sigmas is not None:
             out = self._add_noise(model, noise, sigmas, out, float(audio_denoise))
+        elif add_noise:
+            # 以前这里静默跳过：latent 保持干净，却被接在以非零 sigma 起步的
+            # SamplerCustomAdvanced(+DisableNoise) 上，采样器会把干净图当噪点图去噪 →
+            # 二采出片糊成一片，而且不报任何错（白跑一整天）。这里至少把它喊出来。
+            missing = [name for name, val in (("model", model), ("noise", noise), ("sigmas", sigmas)) if val is None]
+            print(
+                "[BSAI-Sol-H3] add_noise=True 但缺 {}：已跳过重加噪。"
+                "此时二采 latent 是干净的，却接在以非零 sigma 起步的采样器上，"
+                "采样器会按'已加噪'去解释它，出片必然糊/崩。"
+                "请接上 model/noise/sigmas，或把 add_noise 改成 False。".format(
+                    ", ".join(missing)),
+                flush=True,
+            )
 
         return (out,)
 
