@@ -67,6 +67,28 @@ Contract-repair pass:
 """.rstrip()
 
 
+def _release_http_engines():
+    """推理结束后停掉所有本地 HTTP LLM 引擎（NInfer/Nemotron 等）。
+
+    独立引擎进程常驻会占显存/内存，拖垮后续视频渲染。委托
+    strata_manager.stop_all_running_engines 停进程树 + 端口孤儿兜底 +
+    gc / CUDA 缓存回收；异常不抛。
+    """
+    try:
+        import importlib.util as _ilu
+        _p = os.path.join(os.path.dirname(os.path.abspath(__file__)),
+                          "..", "..", "BSAI-LLM-Strata", "strata_manager.py")
+        if not os.path.exists(_p):
+            return
+        _spec = _ilu.spec_from_file_location("bsai_strata_manager_for_solh3", _p)
+        _m = _ilu.module_from_spec(_spec)
+        _spec.loader.exec_module(_m)
+        if hasattr(_m, "stop_all_running_engines"):
+            _m.stop_all_running_engines(release_cache=True)
+    except Exception as e:
+        print(f"[BSAI Sol-H3 PromptProvider] release_http_engines failed: {type(e).__name__}: {e}")
+
+
 def _json(value: Mapping[str, Any]) -> str:
     return json.dumps(value, ensure_ascii=False, indent=2, sort_keys=True, default=str)
 
@@ -805,4 +827,6 @@ def rewrite_prompt_provider(
             "Contract repair is opt-in, sends no reference image again, and may reload an Ollama model when keep_alive=0.",
         ],
     }
+    # 提示词改写完成后卸载本地 HTTP 引擎，释放显存/内存再交给出图。
+    _release_http_engines()
     return rewritten, integrated, soundscape, music, _json(report)
