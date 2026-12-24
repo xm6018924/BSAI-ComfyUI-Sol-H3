@@ -10,7 +10,9 @@ import sys
 import numpy as np
 from PIL import Image
 
-OUT = r"G:\BSAI-ComfyUI-intel-XPU-GPU-NPU-aki\ComfyUI\output"
+_HERE = os.path.dirname(os.path.abspath(__file__))
+_COMFY = os.path.dirname(os.path.dirname(_HERE))  # tests -> plugin -> custom_nodes -> ComfyUI
+OUT = os.path.join(_COMFY, "output")
 PREFIX = sys.argv[1] if len(sys.argv) > 1 else "bsai_spark"
 
 
